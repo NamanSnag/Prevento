@@ -2,7 +2,7 @@
 
 ## Current Phase
 - **Phase 0: AI Workflow & Foundation Setup** — *Complete*
-- **Phase 1: Backend Foundation & Authentication (`backend-foundation`)** — *Complete (Step 9 approved; live Docker/PostgreSQL 16 verification pending Docker availability).*
+- **Phase 1: Backend Foundation & Authentication (`backend-foundation`)** — *Complete (Step 9 approved; `docker compose` + PostgreSQL 16 + Alembic `0001_initial` + `/health` verified live).*
 - **Next Milestone:** Verify `docker compose up` against PostgreSQL 16 (when Docker is available) and select frontend stack / begin first health tracking module.
 
 ## Feature Backlog (From `docs/PRODUCT.md`)
@@ -29,4 +29,4 @@
 - `Not started` -> `Planning` -> `Awaiting Approval` -> `In Progress` -> `Testing` -> `In Review` -> `Done`
 
 ## Completed Milestones Log
-- **2026-12-05 — `backend-foundation`**: Modular monolith FastAPI + PostgreSQL foundation (`core`, `identity`, `auth`, `authz`, `audit`, `profiles`), Alembic `0001_initial`, `45 passed` module-wise Pytest suite (`93%` coverage), Reviewer `Approved`, Step 9 approved. *(Note: live PostgreSQL 16 verification via `docker compose up` pending Docker availability.)*
+- **2026-12-05 — `backend-foundation`**: Modular monolith FastAPI + PostgreSQL foundation (`core`, `identity`, `auth`, `authz`, `audit`, `profiles`), Alembic `0001_initial`, `45 passed` module-wise Pytest suite (`93%` coverage), Reviewer `Approved`, Step 9 approved, and live Docker Compose (`postgres:16-alpine` + `alembic upgrade head` + `GET /health` `200 ok`) verified.

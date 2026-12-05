@@ -13,7 +13,7 @@
 | `cd backend && uv run pytest -v --cov=app --cov-report=term-missing` | All 11 module-wise test files | **45 passed** in `2.51s`, **93% total coverage** (`900` stmts, `64` missed) |
 | `cd backend && uv run ruff check app alembic tests` | Lint & import checks | **All checks passed** |
 
-> **Environment Scope Note:** `docker` / PostgreSQL is not installed in PATH on this machine, so the automated suite ran against isolated per-test SQLite databases with `PRAGMA foreign_keys=ON`. PostgreSQL-specific runtime behaviors (`with_for_update()` row locking under concurrency, `sslmode=require`, and `alembic upgrade head` against PostgreSQL 16) must still be verified via `docker compose up` in an environment with Docker running.
+> **Environment Scope Note:** The 45 unit/integration tests in `uv run pytest` ran against isolated per-test SQLite databases (`PRAGMA foreign_keys=ON`). Live PostgreSQL 16 + Docker Compose startup (`docker compose up -d --build`), `alembic upgrade head` (`PostgresqlImpl -> 0001_initial`), and `GET http://localhost:8000/health` (`200 OK {"status":"ok"}`) were also verified against `postgres:16-alpine`.
 
 ---
 

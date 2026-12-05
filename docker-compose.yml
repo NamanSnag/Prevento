@@ -1,0 +1,38 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-healthtrack}
+      POSTGRES_USER: ${POSTGRES_USER:-healthtrack}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-healthtrack_local_dev}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-healthtrack} -d ${POSTGRES_DB:-healthtrack}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      # Override host to reach the compose postgres service inside Docker network
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-healthtrack}:${POSTGRES_PASSWORD:-healthtrack_local_dev}@postgres:5432/${POSTGRES_DB:-healthtrack}
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: >
+      sh -c "uv run alembic upgrade head && uv run uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+volumes:
+  postgres_data:

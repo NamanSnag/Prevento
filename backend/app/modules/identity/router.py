@@ -17,7 +17,15 @@ from app.modules.identity.service import soft_delete_user
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
 
 
-@router.get("/me", response_model=UserMeResponse)
+@router.get(
+    "/me",
+    response_model=UserMeResponse,
+    summary="Get current user",
+    responses={
+        401: {"description": "Missing or invalid Bearer access token."},
+        403: {"description": "Account is inactive or scheduled for deletion."},
+    },
+)
 def read_current_user(
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> User:
@@ -25,7 +33,15 @@ def read_current_user(
     return current_user
 
 
-@router.delete("/me", response_model=AccountDeletionResponse)
+@router.delete(
+    "/me",
+    response_model=AccountDeletionResponse,
+    summary="Soft-delete current account",
+    responses={
+        401: {"description": "Missing or invalid Bearer access token."},
+        403: {"description": "Account is already inactive or scheduled for deletion."},
+    },
+)
 def delete_current_user(
     request: Request,
     current_user: Annotated[User, Depends(get_current_active_user)],

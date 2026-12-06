@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 from typing import NoReturn
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException, status
@@ -41,6 +42,15 @@ def _truncate_user_agent(user_agent: str | None) -> str | None:
 
 def _ensure_utc(dt: datetime) -> datetime:
     return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt
+
+
+def _is_inactive_user(user: User | None) -> bool:
+    return (
+        user is None
+        or not user.is_active
+        or user.is_deleted
+        or user.deleted_at is not None
+    )
 
 
 def _deny_inactive_account(
@@ -209,7 +219,8 @@ def login_with_password(
             detail="Invalid email or password.",
         )
 
-    if not user.is_active or user.deleted_at is not None:
+    if _is_inactive_user(user):
+        assert user is not None
         _deny_inactive_account(
             db, settings, event_type="auth.login", user_id=user.id, client_ip=client_ip
         )
@@ -228,12 +239,57 @@ def login_with_password(
     return tokens
 
 
+def _matches_allowed_prefix(candidate: str, prefix: str) -> bool:
+    if not candidate.startswith(prefix):
+        return False
+    if prefix.endswith(("://", "/")):
+        return True
+    if len(candidate) == len(prefix):
+        return True
+    return candidate[len(prefix)] in {"/", "?"}
+
+
+def _validate_mobile_redirect_uri(app_redirect_uri: str, settings: Settings) -> str:
+    candidate = app_redirect_uri.strip()
+    if (
+        not candidate
+        or len(candidate) > 512
+        or any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in candidate)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid mobile redirect URI.",
+        )
+    parsed = urlsplit(candidate)
+    if not parsed.scheme or parsed.fragment:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid mobile redirect URI.",
+        )
+    if not any(
+        _matches_allowed_prefix(candidate, prefix)
+        for prefix in settings.ALLOWED_MOBILE_REDIRECT_PREFIXES
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Untrusted mobile redirect URI.",
+        )
+    return candidate
+
+
 def create_google_authorization_url(
     db: Session,
     settings: Settings,
     oauth_client: GoogleOAuthClient,
+    *,
+    app_redirect_uri: str | None = None,
 ) -> GoogleLoginUrlResponse:
     """Create a single-use server-side OAuthState with PKCE verifier and return Google auth URL."""
+    validated_redirect = (
+        _validate_mobile_redirect_uri(app_redirect_uri, settings)
+        if app_redirect_uri is not None
+        else None
+    )
     now = datetime.now(UTC)
     raw_state = generate_opaque_token()
     code_verifier = generate_opaque_token()
@@ -245,11 +301,52 @@ def create_google_authorization_url(
     oauth_state = OAuthState(
         state_hash=hash_refresh_token(raw_state, settings.OAUTH_STATE_SECRET),
         code_verifier=code_verifier,
+        app_redirect_uri=validated_redirect,
         expires_at=now + timedelta(minutes=_OAUTH_STATE_TTL_MINUTES),
     )
     db.add(oauth_state)
     db.commit()
     return GoogleLoginUrlResponse(authorization_url=authorization_url, state=raw_state)
+
+
+def resolve_mobile_oauth_redirect(
+    db: Session,
+    settings: Settings,
+    *,
+    state: str,
+    code: str | None = None,
+    error: str | None = None,
+) -> str:
+    """Resolve an active OAuthState's validated mobile deep-link redirect target."""
+    if not code and not error:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Missing OAuth code or error parameter.",
+        )
+
+    now = datetime.now(UTC)
+    state_hash = hash_refresh_token(state, settings.OAUTH_STATE_SECRET)
+    oauth_state = db.scalar(select(OAuthState).where(OAuthState.state_hash == state_hash))
+    if (
+        oauth_state is None
+        or oauth_state.consumed_at is not None
+        or _ensure_utc(oauth_state.expires_at) <= now
+        or not oauth_state.app_redirect_uri
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired mobile OAuth redirect state.",
+        )
+
+    base_uri = _validate_mobile_redirect_uri(oauth_state.app_redirect_uri, settings)
+    parts = urlsplit(base_uri)
+    params = dict(parse_qsl(parts.query, keep_blank_values=True))
+    params["state"] = state
+    if error:
+        params["error"] = error
+    elif code:
+        params["code"] = code
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(params), ""))
 
 
 def _consume_oauth_state(db: Session, settings: Settings, raw_state: str) -> str:
@@ -310,7 +407,7 @@ def authenticate_google_callback(
     identity = get_identity_by_provider_subject(db, "google", claims.subject)
     if identity is not None:
         user = get_user_by_id(db, identity.user_id)
-        if user is None or not user.is_active or user.deleted_at is not None:
+        if _is_inactive_user(user):
             _deny_inactive_account(
                 db,
                 settings,
@@ -321,7 +418,7 @@ def authenticate_google_callback(
     else:
         user = get_user_by_email(db, claims.email)
         if user is not None:
-            if not user.is_active or user.deleted_at is not None:
+            if _is_inactive_user(user):
                 _deny_inactive_account(
                     db, settings, event_type="auth.google", user_id=user.id, client_ip=client_ip
                 )
@@ -375,7 +472,7 @@ def authenticate_google_callback(
             if existing_identity is None:
                 raise
             user = get_user_by_id(db, existing_identity.user_id)
-            if user is None or not user.is_active or user.deleted_at is not None:
+            if _is_inactive_user(user):
                 _deny_inactive_account(
                     db,
                     settings,
@@ -465,7 +562,7 @@ def rotate_refresh_token(
         )
 
     user = get_user_by_id(db, session.user_id)
-    if user is None or not user.is_active or user.deleted_at is not None:
+    if _is_inactive_user(user):
         _revoke_family(db, session.family_id, now)
         _deny_inactive_account(
             db, settings, event_type="auth.refresh", user_id=session.user_id, client_ip=client_ip

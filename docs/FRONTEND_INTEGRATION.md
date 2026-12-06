@@ -5,6 +5,7 @@ This document describes the verified HTTP API contract for `backend/` (`app/main
 ## Base URL & Health
 
 - **Local API Base URL**: `http://localhost:8000`
+- **Interactive Swagger Docs**: `http://localhost:8000/docs` (ReDoc: `/redoc`, OpenAPI JSON: `/openapi.json`; enabled when `ENABLE_DOCS=true` and `ENVIRONMENT != "production"`, with persistent `BearerAuth` JWT Authorize support).
 - **Health Check**: `GET /health` -> `200 OK` `{"status": "ok"}` (or `503 Service Unavailable` `{"detail": "Database unavailable."}`).
 - **CORS**: Explicit origins configured via `CORS_ALLOWED_ORIGINS` (default `http://localhost:3000`, `http://127.0.0.1:3000`) with `Authorization` and `Content-Type` headers allowed.
 
@@ -35,14 +36,17 @@ This document describes the verified HTTP API contract for `backend/` (`app/main
 
 ### 2. Google OAuth 2.0 (Authorization Code + Server-Side PKCE)
 1. **Start Login**: `GET /api/v1/auth/google/login` -> `200 OK`
+   - Optional query param: `?app_redirect_uri=<mobile_deep_link>` (validated against `ALLOWED_MOBILE_REDIRECT_PREFIXES`, e.g., `healthtrack://` or dev `exp://`; returns `400` if untrusted).
    - Response: `{"authorization_url": "https://accounts.google.com/o/oauth2/v2/auth?...", "state": "<opaque-state>"}`
    - Errors: `503 Service Unavailable` if `GOOGLE_CLIENT_ID` is not configured; `429` if rate-limited.
-   - Redirect the browser to `authorization_url`.
-2. **Complete Callback**: Google redirects back to `GOOGLE_REDIRECT_URI` with `?code=...&state=...`.
-   - Frontend sends: `POST /api/v1/auth/google/callback`
+   - Open `authorization_url` in the system browser (`WebBrowser.openAuthSessionAsync` on mobile).
+2. **Mobile Deep-Link Trampoline (Optional for Mobile Clients)**: `GET /api/v1/auth/google/mobile-redirect`
+   - Google redirects to `GOOGLE_REDIRECT_URI` with `?code=...&state=...` (or `?error=access_denied&state=...`).
+   - Backend validates the active `OAuthState` and responds with `302 Found` to `<app_redirect_uri>?code=...&state=...` (or `?error=...&state=...`).
+3. **Complete Callback**: Exchange `code` and `state` via `POST /api/v1/auth/google/callback`
    - Request: `{"code": "...", "state": "..."}`
    - Response: `TokenPairResponse` (`200 OK`).
-   - Note: `state` is single-use (`10` min TTL).
+   - Note: `state` is single-use (`10` min TTL) and verified client-side against the session's expected state.
    - Errors: `401` (invalid/expired/replayed state or invalid Google token), `403` (soft-deleted account), `409` (an unverified password account already exists for that email).
 
 ### 3. Session Rotation & Revocation

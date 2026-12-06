@@ -10,6 +10,7 @@ from app.core.config import Settings
 from app.modules.audit.service import record_audit_event
 from app.modules.auth.models import RefreshSession
 from app.modules.identity.models import User, UserIdentity
+from app.modules.profiles.models import UserProfile
 
 
 def normalize_email(email: str) -> str:
@@ -46,12 +47,17 @@ def soft_delete_user(
     retention_days: int,
     now: datetime | None = None,
 ) -> User:
-    """Deactivate user, schedule purge_after, and revoke all active refresh sessions."""
+    """Soft-delete user and profile, schedule purge_after, and revoke all refresh sessions."""
     ts = now or datetime.now(UTC)
     user.is_active = False
-    user.deleted_at = ts
+    user.mark_deleted(ts)
     user.purge_after = ts + timedelta(days=retention_days)
 
+    db.execute(
+        update(UserProfile)
+        .where(UserProfile.user_id == user.id, UserProfile.is_deleted.is_(False))
+        .values(is_deleted=True, deleted_at=ts, updated_at=ts)
+    )
     db.execute(
         update(RefreshSession)
         .where(RefreshSession.user_id == user.id, RefreshSession.revoked_at.is_(None))
@@ -70,7 +76,11 @@ def purge_expired_deleted_users(
     ts = now or datetime.now(UTC)
     expired_ids = list(
         db.scalars(
-            select(User.id).where(User.deleted_at.is_not(None), User.purge_after <= ts)
+            select(User.id).where(
+                User.is_deleted.is_(True),
+                User.deleted_at.is_not(None),
+                User.purge_after <= ts,
+            )
         ).all()
     )
     if not expired_ids:

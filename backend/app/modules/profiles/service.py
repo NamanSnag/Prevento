@@ -12,7 +12,12 @@ from app.modules.profiles.schemas import ProfileUpdateRequest
 
 def get_or_create_profile(db: Session, user_id: UUID) -> UserProfile:
     """Fetch the authenticated user's profile, creating a default record idempotently."""
-    profile = db.scalar(select(UserProfile).where(UserProfile.user_id == user_id))
+    profile = db.scalar(
+        select(UserProfile).where(
+            UserProfile.user_id == user_id,
+            UserProfile.is_deleted.is_(False),
+        )
+    )
     if profile is not None:
         return profile
 

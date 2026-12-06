@@ -34,6 +34,8 @@ def _valid_prod_kwargs() -> dict[str, object]:
         "GOOGLE_CLIENT_SECRET": "prod-google-secret-value",
         "CORS_ALLOWED_ORIGINS": ["https://app.healthtrack.example"],
         "TRUSTED_HOSTS": ["api.healthtrack.example"],
+        "GOOGLE_REDIRECT_URI": "https://api.healthtrack.example/api/v1/auth/google/mobile-redirect",
+        "ALLOWED_MOBILE_REDIRECT_PREFIXES": ["healthtrack://"],
     }
 
 
@@ -54,6 +56,8 @@ def test_production_accepts_strong_explicit_config() -> None:
         {"GOOGLE_CLIENT_SECRET": "your-google-client-secret"},
         {"CORS_ALLOWED_ORIGINS": ["*"]},
         {"TRUSTED_HOSTS": ["*"]},
+        {"ALLOWED_MOBILE_REDIRECT_PREFIXES": ["healthtrack://", "exp://"]},
+        {"GOOGLE_REDIRECT_URI": "http://localhost:8000/api/v1/auth/google/mobile-redirect"},
         {"POSTGRES_SSL_MODE": "disable"},
         {"DATABASE_URL": "postgresql+psycopg://u:p@db.internal:5432/healthtrack?sslmode=disable"},
     ],
@@ -102,6 +106,7 @@ def test_log_redaction_masks_secrets_emails_phi_and_tracebacks() -> None:
             "password": "secret-password",
             "user_email": "patient@example.com",
             "raw_refresh_token": "tok-123",
+            "gender": "non_binary",
             "height_cm": 172.5,
             "daily_calorie_goal": 2200,
             "note": "Contact user@example.com with Bearer xyz.123.456 and postgresql://u:pw@host/db",
@@ -111,6 +116,8 @@ def test_log_redaction_masks_secrets_emails_phi_and_tracebacks() -> None:
     assert sanitized["password"] == REDACTED
     assert sanitized["user_email"] == REDACTED
     assert sanitized["raw_refresh_token"] == REDACTED
+    assert sanitized["gender"] == REDACTED
+    assert sanitize_log_value("gender", "non_binary") == REDACTED
     assert sanitized["height_cm"] == REDACTED
     assert sanitized["daily_calorie_goal"] == REDACTED
     assert "user@example.com" not in sanitized["note"]

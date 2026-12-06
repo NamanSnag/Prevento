@@ -21,6 +21,16 @@ from app.modules.profiles.router import router as profiles_router
 
 logger = logging.getLogger(__name__)
 
+_OPENAPI_TAGS = [
+    {"name": "health", "description": "Service liveness and PostgreSQL connectivity checks."},
+    {
+        "name": "auth",
+        "description": "Email/password auth, Google OAuth 2.0 (PKCE), refresh token rotation, and session revocation.",
+    },
+    {"name": "users", "description": "Authenticated user identity and soft-delete lifecycle."},
+    {"name": "profiles", "description": "Authenticated user wellness profile and daily targets."},
+]
+
 
 def create_app(
     settings: Settings | None = None,
@@ -39,11 +49,22 @@ def create_app(
         if owns_engine:
             db_engine.dispose()
 
+    docs_enabled = cfg.ENABLE_DOCS and cfg.ENVIRONMENT != "production"
+
     app = FastAPI(
         title=cfg.APP_NAME,
+        summary="Health Track (Prevento) backend API",
+        description=(
+            "Modular monolith API for authentication, user identity, HIPAA-aligned audit logging, "
+            "and personal wellness profiles. Use **Authorize** with a Bearer JWT `access_token` "
+            "from `/api/v1/auth/login` or `/api/v1/auth/register`."
+        ),
         version="0.1.0",
-        docs_url="/docs" if cfg.ENVIRONMENT != "production" else None,
-        redoc_url="/redoc" if cfg.ENVIRONMENT != "production" else None,
+        openapi_tags=_OPENAPI_TAGS,
+        openapi_url="/openapi.json" if docs_enabled else None,
+        docs_url="/docs" if docs_enabled else None,
+        redoc_url="/redoc" if docs_enabled else None,
+        swagger_ui_parameters={"persistAuthorization": True, "displayRequestDuration": True},
         lifespan=lifespan,
     )
 

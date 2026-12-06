@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 WeightUnit = Literal["kg", "lb"]
 HydrationUnit = Literal["ml", "oz"]
 ActivityLevel = Literal["sedentary", "light", "moderate", "active", "very_active"]
+GenderOption = Literal["female", "male", "non_binary", "prefer_not_to_say"]
 
 
 class ProfileUpdateRequest(BaseModel):
@@ -18,6 +19,7 @@ class ProfileUpdateRequest(BaseModel):
 
     display_name: str | None = Field(default=None, min_length=1, max_length=100)
     birth_year: int | None = Field(default=None, ge=1900)
+    gender: GenderOption | None = None
     height_cm: float | None = Field(default=None, ge=30.0, le=300.0)
     preferred_weight_unit: WeightUnit | None = None
     preferred_hydration_unit: HydrationUnit | None = None
@@ -54,6 +56,7 @@ class ProfileResponse(BaseModel):
     user_id: UUID
     display_name: str | None
     birth_year: int | None
+    gender: GenderOption | None
     height_cm: float | None
     preferred_weight_unit: WeightUnit
     preferred_hydration_unit: HydrationUnit

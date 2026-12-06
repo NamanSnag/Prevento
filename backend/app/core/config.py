@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     APP_NAME: str = "Health Track API"
     ENVIRONMENT: Literal["local", "test", "staging", "production"] = "local"
     DEBUG: bool = False
+    ENABLE_DOCS: bool = True
     LOG_LEVEL: str = "INFO"
 
     DATABASE_URL: str = "postgresql+psycopg://healthtrack:healthtrack_local_dev@localhost:5432/healthtrack"
@@ -48,7 +49,10 @@ class Settings(BaseSettings):
 
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""
-    GOOGLE_REDIRECT_URI: str = "http://localhost:3000/auth/google/callback"
+    GOOGLE_REDIRECT_URI: str = "http://localhost:8000/api/v1/auth/google/mobile-redirect"
+    ALLOWED_MOBILE_REDIRECT_PREFIXES: list[str] = Field(
+        default_factory=lambda: ["healthtrack://", "exp://"]
+    )
 
     CORS_ALLOWED_ORIGINS: list[str] = Field(
         default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"]
@@ -101,6 +105,11 @@ class Settings(BaseSettings):
 
         if not self.TRUSTED_HOSTS or "*" in self.TRUSTED_HOSTS:
             raise ValueError("TRUSTED_HOSTS must explicitly list hostnames without '*' in production.")
+
+        if any(p.lower().startswith("exp://") for p in self.ALLOWED_MOBILE_REDIRECT_PREFIXES):
+            raise ValueError("Expo Go 'exp://' redirect prefix is not allowed in production.")
+        if not self.GOOGLE_REDIRECT_URI.lower().startswith("https://"):
+            raise ValueError("GOOGLE_REDIRECT_URI must use https:// in production.")
 
         lowered_url = self.DATABASE_URL.lower()
         if any(bad in lowered_url for bad in _DISALLOWED_PROD_URL_SSL):

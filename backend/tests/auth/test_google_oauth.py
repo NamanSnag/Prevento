@@ -258,3 +258,68 @@ def test_google_exchange_code_handles_success_and_error_responses(
     )
     with pytest.raises(GoogleOAuthError):
         oauth.exchange_code_for_id_token("code", "verifier", test_settings)
+
+
+def test_google_mobile_redirect_trampoline_and_open_redirect_protection(
+    app: FastAPI, client: TestClient
+) -> None:
+    bad_redirect = client.get(
+        "/api/v1/auth/google/login",
+        params={"app_redirect_uri": "https://evil.example.com/steal"},
+    )
+    assert bad_redirect.status_code == 400
+
+    good_login = client.get(
+        "/api/v1/auth/google/login",
+        params={"app_redirect_uri": "healthtrack://auth/google/callback"},
+    )
+    assert good_login.status_code == 200
+    state = good_login.json()["state"]
+
+    bounce = client.get(
+        "/api/v1/auth/google/mobile-redirect",
+        params={"code": "auth-code-xyz", "state": state},
+        follow_redirects=False,
+    )
+    assert bounce.status_code == 302
+    assert bounce.headers["location"].startswith("healthtrack://auth/google/callback?")
+    assert "code=auth-code-xyz" in bounce.headers["location"]
+    assert f"state={state}" in bounce.headers["location"]
+
+    # Consumed state or error=access_denied behavior on mobile-redirect
+    stub = _StubGoogleOAuthClient(
+        claims=GoogleUserClaims(subject="google-mob-1", email="mob@example.com", email_verified=True)
+    )
+    app.dependency_overrides[get_google_oauth_client] = lambda: stub
+    try:
+        cb = client.post(
+            "/api/v1/auth/google/callback",
+            json={"code": "auth-code-xyz", "state": state},
+        )
+        assert cb.status_code == 200
+        assert cb.json()["access_token"]
+    finally:
+        app.dependency_overrides.clear()
+
+    # Consumed state must now be rejected by mobile-redirect.
+    consumed_bounce = client.get(
+        "/api/v1/auth/google/mobile-redirect",
+        params={"code": "auth-code-xyz", "state": state},
+        follow_redirects=False,
+    )
+    assert consumed_bounce.status_code == 400
+
+    # User denying Google consent (?error=access_denied without code) redirects cleanly to app.
+    denied_login = client.get(
+        "/api/v1/auth/google/login",
+        params={"app_redirect_uri": "healthtrack://auth/google/callback"},
+    )
+    denied_state = denied_login.json()["state"]
+    denied_bounce = client.get(
+        "/api/v1/auth/google/mobile-redirect",
+        params={"error": "access_denied", "state": denied_state},
+        follow_redirects=False,
+    )
+    assert denied_bounce.status_code == 302
+    assert "error=access_denied" in denied_bounce.headers["location"]
+    assert f"state={denied_state}" in denied_bounce.headers["location"]

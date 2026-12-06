@@ -15,7 +15,12 @@ from app.modules.audit.service import record_audit_event
 from app.modules.identity.models import User
 from app.modules.identity.service import get_user_by_id
 
-_BEARER_SCHEME = HTTPBearer(auto_error=False)
+_BEARER_SCHEME = HTTPBearer(
+    auto_error=False,
+    scheme_name="BearerAuth",
+    bearerFormat="JWT",
+    description="JWT access token from /api/v1/auth/login, /register, or /google/callback.",
+)
 
 
 def _unauthorized(detail: str = "Could not validate credentials.") -> HTTPException:
@@ -59,7 +64,7 @@ def get_current_active_user(
     settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> User:
     """Ensure the authenticated user is active and not soft-deleted."""
-    if not current_user.is_active or current_user.deleted_at is not None:
+    if not current_user.is_active or current_user.is_deleted or current_user.deleted_at is not None:
         record_audit_event(
             db,
             settings,

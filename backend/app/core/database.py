@@ -1,17 +1,52 @@
-"""SQLAlchemy 2.x engine, session factory, and FastAPI DB dependency."""
+"""SQLAlchemy 2.x engine, session factory, declarative base, and shared BaseModel."""
 
 from collections.abc import Generator
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import Request
-from sqlalchemy import Engine, create_engine
-from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy import Boolean, DateTime, Engine, create_engine, false
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from app.core.config import Settings, get_settings
 
 
 class Base(DeclarativeBase):
     """Shared declarative base for all Health Track modules."""
+
+
+class BaseModel(Base):
+    """Abstract base model providing created_at, updated_at, deleted_at, and is_deleted."""
+
+    __abstract__ = True
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+        nullable=False,
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    is_deleted: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default=false(),
+        nullable=False,
+        index=True,
+    )
+
+    def mark_deleted(self, when: datetime | None = None) -> None:
+        """Mark this record as soft-deleted consistently."""
+        self.is_deleted = True
+        self.deleted_at = when or datetime.now(UTC)
 
 
 def build_engine(settings: Settings | None = None) -> Engine:

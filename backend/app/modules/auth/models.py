@@ -37,6 +37,7 @@ class OAuthState(Base):
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     state_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
     code_verifier: Mapped[str] = mapped_column(String(128), nullable=False)
+    app_redirect_uri: Mapped[str | None] = mapped_column(String(512), nullable=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(

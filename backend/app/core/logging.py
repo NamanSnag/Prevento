@@ -32,6 +32,7 @@ _SENSITIVE_KEYS = {
     "email",
     "display_name",
     "birth_year",
+    "gender",
     "height_cm",
     "activity_level",
     "daily_water_goal_ml",

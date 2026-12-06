@@ -4,7 +4,7 @@ Personal health & wellness tracking application (solo-developer workspace).
 
 ## Repository Layout
 
-- `frontend/` — Frontend application *(uninitialized; stack TBD)*
+- `frontend/` — React Native + Expo mobile app (auth, Google SSO, SecureStore, profile UI)
 - `backend/` — FastAPI + PostgreSQL modular monolith backend (auth, identity, audit, profiles)
 - `docker-compose.yml` — Local PostgreSQL 16 + FastAPI container setup
 - `docs/` — Project & workflow documentation:

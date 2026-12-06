@@ -15,6 +15,7 @@ def test_get_and_update_profile_success(client: TestClient) -> None:
     initial = client.get("/api/v1/profiles/me", headers=headers)
     assert initial.status_code == 200
     body = initial.json()
+    assert body["gender"] is None
     assert body["preferred_weight_unit"] == "kg"
     assert body["preferred_hydration_unit"] == "ml"
     assert body["period_tracking_enabled"] is False
@@ -25,6 +26,7 @@ def test_get_and_update_profile_success(client: TestClient) -> None:
         json={
             "display_name": "Alex",
             "birth_year": 1995,
+            "gender": "non_binary",
             "height_cm": 170.5,
             "preferred_weight_unit": "lb",
             "preferred_hydration_unit": "oz",
@@ -38,9 +40,18 @@ def test_get_and_update_profile_success(client: TestClient) -> None:
     assert patched.status_code == 200
     updated = patched.json()
     assert updated["display_name"] == "Alex"
+    assert updated["gender"] == "non_binary"
     assert updated["preferred_weight_unit"] == "lb"
     assert updated["daily_step_goal"] == 9000
     assert updated["period_tracking_enabled"] is True
+
+    cleared_gender = client.patch(
+        "/api/v1/profiles/me",
+        headers=headers,
+        json={"gender": None},
+    )
+    assert cleared_gender.status_code == 200
+    assert cleared_gender.json()["gender"] is None
 
 
 def test_profile_rejects_client_supplied_user_id_and_invalid_bounds(client: TestClient) -> None:
@@ -81,3 +92,10 @@ def test_profile_rejects_client_supplied_user_id_and_invalid_bounds(client: Test
         json={"display_name": "   "},
     )
     assert blank_name.status_code == 422
+
+    bad_gender = client.patch(
+        "/api/v1/profiles/me",
+        headers=headers,
+        json={"gender": "invalid_option"},
+    )
+    assert bad_gender.status_code == 422

@@ -49,7 +49,12 @@ def test_get_and_soft_delete_user_revokes_sessions_and_blocks_access(
     user = db_session.scalar(select(User).where(User.email == "softdel@example.com"))
     assert user is not None
     assert user.is_active is False
+    assert user.is_deleted is True
     assert user.deleted_at is not None
+    profile = db_session.scalar(select(UserProfile).where(UserProfile.user_id == user.id))
+    assert profile is not None
+    assert profile.is_deleted is True
+    assert profile.deleted_at is not None
     sessions = db_session.scalars(
         select(RefreshSession).where(RefreshSession.user_id == user.id)
     ).all()

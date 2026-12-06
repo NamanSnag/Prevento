@@ -11,7 +11,7 @@
 - **Milestones & progress**: [docs/ROADMAP.md](docs/ROADMAP.md)
 - **Multi-agent workflow & handoffs**: [docs/WORKFLOW.md](docs/WORKFLOW.md)
 
-*Current state:* `backend/` contains the FastAPI + PostgreSQL modular monolith foundation (auth, identity, audit, profiles); `frontend/` is uninitialized (stack **TBD**). Never invent files, frameworks, or commands that do not exist in the repository.
+*Current state:* `backend/` contains the FastAPI + PostgreSQL modular monolith foundation (auth, identity, audit, profiles); `frontend/` contains the React Native + Expo mobile foundation (auth, Google SSO, SecureStore, profiles). Never invent files, frameworks, or commands that do not exist in the repository.
 
 ## 2. Core Coding Principles (Karpathy-Inspired)
 

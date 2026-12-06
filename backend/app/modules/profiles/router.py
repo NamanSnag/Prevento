@@ -18,7 +18,15 @@ from app.modules.profiles.service import get_or_create_profile, update_profile
 router = APIRouter(prefix="/api/v1/profiles", tags=["profiles"])
 
 
-@router.get("/me", response_model=ProfileResponse)
+@router.get(
+    "/me",
+    response_model=ProfileResponse,
+    summary="Get current user profile",
+    responses={
+        401: {"description": "Missing or invalid Bearer access token."},
+        403: {"description": "Account is inactive or scheduled for deletion."},
+    },
+)
 def read_my_profile(
     request: Request,
     current_user: Annotated[User, Depends(get_current_active_user)],
@@ -40,7 +48,16 @@ def read_my_profile(
     return profile
 
 
-@router.patch("/me", response_model=ProfileResponse)
+@router.patch(
+    "/me",
+    response_model=ProfileResponse,
+    summary="Update current user profile",
+    responses={
+        401: {"description": "Missing or invalid Bearer access token."},
+        403: {"description": "Account is inactive or scheduled for deletion."},
+        422: {"description": "Validation error or forbidden extra field (such as user_id)."},
+    },
+)
 def update_my_profile(
     payload: ProfileUpdateRequest,
     request: Request,
